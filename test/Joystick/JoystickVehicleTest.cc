@@ -3,6 +3,8 @@
 #include <QtCore/QSettings>
 #include <QtTest/QSignalSpy>
 
+#include "FakeForceOutput.h"
+#include "ForceFeedback.h"
 #include "Joystick.h"
 #include "JoystickConfigController.h"
 #include "JoystickManager.h"
@@ -321,8 +323,6 @@ void JoystickVehicleTest::_stickWizardKeepsTrimTest()
     QVERIFY(qAbs(_wheel->getAxisCalibration(WheelJoystick::kSteeringAxis).trim - 0.03f) < 0.0001f);
 }
 
-UT_REGISTER_TEST(JoystickVehicleTest)
-
 void JoystickVehicleTest::_pressedButtonsTest()
 {
     // The vehicle receives buttons 0 to 31. Higher ones, up to the wheel's last, must not show up as other buttons.
@@ -334,3 +334,38 @@ void JoystickVehicleTest::_pressedButtonsTest()
     QCOMPARE(manualControl.buttons, static_cast<uint16_t>(1U << 1));
     QCOMPARE(manualControl.buttons2, static_cast<uint16_t>(1U << 1));
 }
+
+void JoystickVehicleTest::_forceFeedbackTest()
+{
+    ForceFeedback* const forceFeedback = _wheel->forceFeedback();
+    JoystickSettings* const settings = _wheel->settings();
+    settings->forceFeedbackDirection()->setRawValue(1);
+    const auto wheel = std::make_shared<FakeForceOutput::Wheel>();
+    wheel->position = -0.5F;
+    forceFeedback->setOutput(std::make_unique<FakeForceOutput>(wheel));
+    forceFeedback->setVehicle(vehicle());
+
+    // Off until the user turns it on, here with the wheel button
+    QVERIFY(!forceFeedback->driving());
+    emit _wheel->toggleForceFeedback();
+    QVERIFY(forceFeedback->driving());
+    QTRY_VERIFY_WITH_TIMEOUT(wheel->force > 0.F, TestTimeout::mediumMs());
+
+    // Calibrating the axes holds the force back
+    _wheel->startAxisCalibration();
+    QVERIFY(!wheel->running);
+    _wheel->cancelAxisCalibration();
+    QVERIFY(forceFeedback->driving());
+
+    // Nothing arrives from the vehicle any more
+    QTRY_VERIFY_WITH_TIMEOUT(wheel->force > 0.F, TestTimeout::mediumMs());
+    _mockLink->setCommLost(true);
+    QTRY_COMPARE_WITH_TIMEOUT(wheel->force.load(), 0.F, TestTimeout::mediumMs());
+    QVERIFY(forceFeedback->driving());
+
+    forceFeedback->setVehicle(nullptr);
+    QVERIFY(!forceFeedback->driving());
+    QVERIFY(!wheel->running);
+}
+
+UT_REGISTER_TEST(JoystickVehicleTest)

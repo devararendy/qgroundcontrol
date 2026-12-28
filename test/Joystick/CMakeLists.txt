@@ -6,6 +6,7 @@
 target_sources(
     QGCUnitTests
     PRIVATE
+        FakeForceOutput.h
         MockJoystick.cc
         MockJoystick.h
         WheelJoystick.h
@@ -14,6 +15,7 @@ target_sources(
 target_include_directories(QGCUnitTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_qgc_test_suites(
+    ForceFeedbackTest
     JoystickTest
     MockJoystickTest
     SDLTest

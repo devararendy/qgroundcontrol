@@ -47,6 +47,17 @@ public:
     DEFINE_SETTINGFACT(enableAdditionalAxis4)
     DEFINE_SETTINGFACT(enableAdditionalAxis5)
     DEFINE_SETTINGFACT(enableAdditionalAxis6)
+    DEFINE_SETTINGFACT(forceFeedbackEnabled)
+    DEFINE_SETTINGFACT(forceFeedbackDirection)
+    DEFINE_SETTINGFACT(forceFeedbackSteeringAxis)
+    DEFINE_SETTINGFACT(forceFeedbackStrength)
+    DEFINE_SETTINGFACT(forceFeedbackCentering)
+    DEFINE_SETTINGFACT(forceFeedbackDamping)
+    DEFINE_SETTINGFACT(forceFeedbackCornering)
+    DEFINE_SETTINGFACT(forceFeedbackTerrain)
+    DEFINE_SETTINGFACT(forceFeedbackFullSpeed)
+    DEFINE_SETTINGFACT(forceFeedbackTerrainThreshold)
+    DEFINE_SETTINGFACT(forceFeedbackTelemetryRate)
 
 private:
     QString _joystickName;

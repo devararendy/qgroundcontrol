@@ -49,6 +49,7 @@ qt_add_qml_module(
         JoystickComponentButtons.qml
         JoystickComponentButtonMonitor.qml
         JoystickComponentCommands.qml
+        JoystickComponentForceFeedback.qml
         JoystickComponentMixing.qml
         JoystickComponentSettings.qml
         OpticalFlowSensor.qml

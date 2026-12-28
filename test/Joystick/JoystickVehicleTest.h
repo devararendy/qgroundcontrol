@@ -29,6 +29,7 @@ private slots:
     void _auxAxesRcOverrideTest();
     void _stickWizardKeepsTrimTest();
     void _pressedButtonsTest();
+    void _forceFeedbackTest();
 
 private:
     /// Calibrates every wheel axis, as the Axes tab does, and returns the wheel to rest

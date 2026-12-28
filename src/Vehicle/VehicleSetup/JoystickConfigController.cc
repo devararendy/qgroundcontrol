@@ -3,6 +3,7 @@
 #include <QtCore/QSettings>
 
 #include "Fact.h"
+#include "ForceFeedback.h"
 #include "Joystick.h"
 #include "ParameterManager.h"
 #include "QGCLoggingCategory.h"
@@ -31,6 +32,9 @@ JoystickConfigController::JoystickConfigController(QObject* parent)
 
 JoystickConfigController::~JoystickConfigController()
 {
+    if (_joystick && calibrating()) {
+        _joystick->forceFeedback()->setSuspended(false);
+    }
     // The manager may already have cleared configuration polling when the joystick was
     // recreated for a raw-joystick mode change
     if (_joystick && _joystick->_pollingFlags.testFlag(Joystick::PollingForConfiguration)) {
@@ -74,6 +78,8 @@ void JoystickConfigController::_setJoystick(Joystick* joystick)
     _halfRangeCandidateChannels = _joystick->halfRangeTriggerChannels();
     _readStoredCalibrationValues();
     connect(_joystick, &Joystick::rawChannelValuesChanged, this, &JoystickConfigController::_rawChannelValuesChanged);
+
+    connect(this, &RemoteControlCalibrationController::calibratingChanged, _joystick->forceFeedback(), &ForceFeedback::setSuspended);
 
     // Connect to settings changes to emit extension enabled signals
     connect(_joystick->settings()->enableManualControlPitchExtension(), &Fact::rawValueChanged, this, [this]() { emit pitchExtensionEnabledChanged(pitchExtensionEnabled()); });
