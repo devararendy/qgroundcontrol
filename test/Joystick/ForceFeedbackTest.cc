@@ -229,6 +229,8 @@ void ForceFeedbackTest::_centeringTest()
         QVERIFY(steadyForce(settings, turning, -0.1F).min > (3.F * steadyForce(settings, standing, -0.1F).max));
         QCOMPARE(steadyForce(settings, turning, 0.F).max, 0.F);
     }
+    // How fast a 1:8 scale car usually turns while driving
+    QVERIFY(steadyForce(settings, {.connected = true, .yawRate = 0.4F}, -0.1F).min > (3.F * steadyForce(settings, standing, -0.1F).max));
 
     // Damping works against the movement
     settings = centeringOnly();
