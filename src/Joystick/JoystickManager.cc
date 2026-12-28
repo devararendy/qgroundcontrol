@@ -1,6 +1,8 @@
 #include "JoystickManager.h"
 
 #include "AppMessages.h"
+#include "ForceFeedback.h"
+#include "ForceOutput.h"
 #include "Joystick.h"
 #include "JoystickManagerSettings.h"
 #include "JoystickSDL.h"
@@ -272,6 +274,7 @@ void JoystickManager::_setActiveJoystick(Joystick* newActiveJoystick)
     // Cleanup old active joystick
     if (_activeJoystick) {
         _activeJoystick->_stopAllPollingForVehicle();
+        _activeJoystick->forceFeedback()->setOutput(nullptr);
         _activeJoystick = nullptr;
         emit activeJoystickChanged(nullptr);
     }
@@ -280,6 +283,7 @@ void JoystickManager::_setActiveJoystick(Joystick* newActiveJoystick)
         qCDebug(JoystickManagerLog) << "Set active:" << newActiveJoystick->name();
 
         _activeJoystick = newActiveJoystick;
+        _activeJoystick->forceFeedback()->setOutput(_activeJoystick->_openForceOutput());
 
         auto multiVehicleManager = MultiVehicleManager::instance();
         auto activeVehicle = multiVehicleManager->activeVehicle();

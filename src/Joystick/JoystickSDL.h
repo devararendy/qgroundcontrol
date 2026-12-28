@@ -152,6 +152,7 @@ public:
     static QMap<QString, Joystick*> discover();
 
 private:
+    std::unique_ptr<ForceOutput> _openForceOutput() final;
     [[nodiscard]] bool _open() final;
     void _close() final;
     bool _update() final;

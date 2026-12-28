@@ -11,6 +11,8 @@
 #include "AppMessages.h"
 #include "Fact.h"
 #include "FirmwarePlugin.h"
+#include "ForceFeedback.h"
+#include "ForceOutput.h"
 #include "GimbalController.h"
 #include "JoystickManager.h"
 #include "MavlinkAction.h"
@@ -135,6 +137,17 @@ Joystick::Joystick(const QString& name, int axisCount, int buttonCount, int hatC
         ensureFactThread(_joystickSettings.enableAdditionalAxis5());
         ensureFactThread(_joystickSettings.enableAdditionalAxis6());
         ensureFactThread(_joystickSettings.additionalAxesFunction());
+        ensureFactThread(_joystickSettings.forceFeedbackEnabled());
+        ensureFactThread(_joystickSettings.forceFeedbackDirection());
+        ensureFactThread(_joystickSettings.forceFeedbackSteeringAxis());
+        ensureFactThread(_joystickSettings.forceFeedbackStrength());
+        ensureFactThread(_joystickSettings.forceFeedbackCentering());
+        ensureFactThread(_joystickSettings.forceFeedbackDamping());
+        ensureFactThread(_joystickSettings.forceFeedbackCornering());
+        ensureFactThread(_joystickSettings.forceFeedbackTerrain());
+        ensureFactThread(_joystickSettings.forceFeedbackFullSpeed());
+        ensureFactThread(_joystickSettings.forceFeedbackTerrainThreshold());
+        ensureFactThread(_joystickSettings.forceFeedbackTelemetryRate());
     }
 
     // Changes to manual control extension settings require re-calibration
@@ -146,6 +159,10 @@ Joystick::Joystick(const QString& name, int axisCount, int buttonCount, int hatC
     connect(_joystickSettings.enableAdditionalAxis4(), &Fact::rawValueChanged, this, [this]() { _joystickSettings.calibrated()->setRawValue(false); });
     connect(_joystickSettings.enableAdditionalAxis5(), &Fact::rawValueChanged, this, [this]() { _joystickSettings.calibrated()->setRawValue(false); });
     connect(_joystickSettings.enableAdditionalAxis6(), &Fact::rawValueChanged, this, [this]() { _joystickSettings.calibrated()->setRawValue(false); });
+
+    _forceFeedback = new ForceFeedback(&_joystickSettings, this);
+    (void) connect(this, &Joystick::toggleForceFeedback, _forceFeedback, &ForceFeedback::toggleEnabled);
+    (void) connect(this, &Joystick::axisCalibrationActiveChanged, _forceFeedback, [this]() { _forceFeedback->setSuspended(axisCalibrationActive()); });
 
     _resetFunctionToAxisMap();
     _resetAxisCalibrationData();
@@ -1404,6 +1421,11 @@ void Joystick::_handleAxis()
     }
 }
 
+std::unique_ptr<ForceOutput> Joystick::_openForceOutput()
+{
+    return nullptr;
+}
+
 void Joystick::_startPollingForActiveVehicle()
 {
     Vehicle* activeVehicle = MultiVehicleManager::instance()->activeVehicle();
@@ -1451,6 +1473,7 @@ void Joystick::_startPollingForVehicle(Vehicle& vehicle)
 
     _pollingFlags |= PollingForVehicle;
     _startPollingThread();
+    _forceFeedback->setVehicle(_pollingVehicle);
 }
 
 void Joystick::_startPollingForConfiguration()
@@ -1500,6 +1523,8 @@ void Joystick::_stopPollingForConfiguration()
 void Joystick::_stopAllPollingForVehicle()
 {
     qCDebug(JoystickLog) << "Stopping all joystick polling for vehicle. Current flags:" << _pollingFlagsToString(_pollingFlags);
+
+    _forceFeedback->setVehicle(nullptr);
 
     if (_pollingVehicle) {
         _pollingVehicle->sendJoystickAuxRcOverrideThreadSafe({}, {}, false);
@@ -1984,6 +2009,7 @@ void Joystick::_buildAvailableButtonsActionList(Vehicle* vehicle)
     _availableButtonActions->append(new AvailableButtonAction(_buttonActionLandingGearRetract, [this]() { emit landingGearRetract(); }));
     _availableButtonActions->append(new AvailableButtonAction(_buttonActionMotorInterlockEnable, [this]() { emit motorInterlock(true); }));
     _availableButtonActions->append(new AvailableButtonAction(_buttonActionMotorInterlockDisable, [this]() { emit motorInterlock(false); }));
+    _availableButtonActions->append(new AvailableButtonAction(_buttonActionToggleForceFeedback, [this]() { emit toggleForceFeedback(); }));
 
     const auto customActions = QGCCorePlugin::instance()->joystickActions();
     for (const auto& action : customActions) {

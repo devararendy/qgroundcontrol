@@ -161,6 +161,131 @@
             "type": "bool",
             "default": false,
             "label": "Enable additional axis 6"
+        },
+        {
+            "name": "forceFeedbackEnabled",
+            "shortDesc": "Enable force feedback",
+            "type": "bool",
+            "default": false,
+            "label": "Enable force feedback"
+        },
+        {
+            "name": "forceFeedbackDirection",
+            "shortDesc": "Way a positive force turns the steering axis, 0 if not known yet",
+            "type": "int32",
+            "default": 0,
+            "min": -1,
+            "max": 1,
+            "label": "Detected Direction"
+        },
+        {
+            "name": "forceFeedbackSteeringAxis",
+            "shortDesc": "Steering Axis",
+            "type": "uint32",
+            "default": 0,
+            "min": 0,
+            "max": 31,
+            "userMin": 0,
+            "userMax": 31,
+            "label": "Steering Axis"
+        },
+        {
+            "name": "forceFeedbackStrength",
+            "shortDesc": "Maximum Force",
+            "type": "uint32",
+            "default": 15,
+            "units": "%",
+            "min": 0,
+            "max": 100,
+            "userMin": 0,
+            "userMax": 100,
+            "label": "Maximum Force"
+        },
+        {
+            "name": "forceFeedbackCentering",
+            "shortDesc": "Centering",
+            "type": "uint32",
+            "default": 30,
+            "units": "%",
+            "min": 0,
+            "max": 100,
+            "userMin": 0,
+            "userMax": 100,
+            "label": "Centering"
+        },
+        {
+            "name": "forceFeedbackDamping",
+            "shortDesc": "Damping",
+            "type": "uint32",
+            "default": 30,
+            "units": "%",
+            "min": 0,
+            "max": 100,
+            "userMin": 0,
+            "userMax": 100,
+            "label": "Damping"
+        },
+        {
+            "name": "forceFeedbackCornering",
+            "shortDesc": "Cornering",
+            "type": "uint32",
+            "default": 50,
+            "units": "%",
+            "min": 0,
+            "max": 100,
+            "userMin": 0,
+            "userMax": 100,
+            "label": "Cornering"
+        },
+        {
+            "name": "forceFeedbackTerrain",
+            "shortDesc": "Terrain",
+            "type": "uint32",
+            "default": 40,
+            "units": "%",
+            "min": 0,
+            "max": 100,
+            "userMin": 0,
+            "userMax": 100,
+            "label": "Terrain"
+        },
+        {
+            "name": "forceFeedbackFullSpeed",
+            "shortDesc": "Speed for Full Centering",
+            "type": "double",
+            "default": 8,
+            "units": "m/s",
+            "min": 0.5,
+            "max": 50,
+            "userMin": 0.5,
+            "userMax": 50,
+            "decimalPlaces": 1,
+            "label": "Speed for Full Centering"
+        },
+        {
+            "name": "forceFeedbackTerrainThreshold",
+            "shortDesc": "Ignore Vibration Below",
+            "type": "double",
+            "default": 0.9,
+            "units": "m/s^2",
+            "min": 0,
+            "max": 60,
+            "userMin": 0,
+            "userMax": 20,
+            "decimalPlaces": 1,
+            "label": "Ignore Vibration Below"
+        },
+        {
+            "name": "forceFeedbackTelemetryRate",
+            "shortDesc": "Requested Telemetry Rate",
+            "type": "uint32",
+            "default": 0,
+            "units": "Hz",
+            "min": 0,
+            "max": 25,
+            "userMin": 0,
+            "userMax": 25,
+            "label": "Requested Telemetry Rate"
         }
     ]
 }

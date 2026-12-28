@@ -2,6 +2,7 @@
 
 #include <array>
 #include <functional>
+#include <memory>
 
 #include <QtCore/QMutex>
 #include <QtCore/QObject>
@@ -14,6 +15,8 @@
 #include "QGCMAVLink.h"
 #include "RemoteControlCalibrationController.h"
 
+class ForceFeedback;
+class ForceOutput;
 class MavlinkActionManager;
 class QmlObjectListModel;
 class Vehicle;
@@ -64,6 +67,7 @@ class Joystick : public QThread
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("")
+    Q_MOC_INCLUDE("ForceFeedback.h")
     Q_MOC_INCLUDE("QmlObjectListModel.h")
     Q_MOC_INCLUDE("Vehicle.h")
 
@@ -80,6 +84,7 @@ public:
     // clang-format off
     Q_PROPERTY(QString           name                    READ name                    CONSTANT)
     Q_PROPERTY(JoystickSettings* settings                READ settings                CONSTANT)
+    Q_PROPERTY(ForceFeedback*    forceFeedback           READ forceFeedback           CONSTANT)
     Q_PROPERTY(int               axisCount               READ axisCount               CONSTANT)
     Q_PROPERTY(int               buttonCount             READ buttonCount             CONSTANT)
     Q_PROPERTY(bool              requiresCalibration     READ requiresCalibration     CONSTANT)
@@ -240,6 +245,7 @@ public:
     Q_INVOKABLE QString getButtonAction(int button) const;
 
     JoystickSettings* settings() { return &_joystickSettings; }
+    ForceFeedback* forceFeedback() const { return _forceFeedback; }
     QString name() const { return _name; }
     int buttonCount() const { return _totalButtonCount; }
     int axisCount() const { return _axisCount; }
@@ -574,6 +580,7 @@ signals:
     void landingGearDeploy();
     void landingGearRetract();
     void motorInterlock(bool enable);
+    void toggleForceFeedback();
     void unknownAction(const QString& action);
     void vehicleJoystickData(float roll, float pitch, float yaw, float throttle, uint16_t buttonsLow, uint16_t buttonsHigh, float gimbalPitch, float gimbalYaw);
     void rawChannelValuesChanged(QVector<int> channelValues);  ///< Signalled during PollingForConfiguration
@@ -614,6 +621,9 @@ private:
     using PollingFlags = QFlags<PollingFlag>;
 
     using AxisFunctionMap_t = QMap<AxisFunction_t, int>;
+
+    /// The device's force feedback, or nullptr if it has none. Main thread only.
+    virtual std::unique_ptr<ForceOutput> _openForceOutput();
 
     virtual bool _open() = 0;
     virtual void _close() = 0;
@@ -704,6 +714,7 @@ private:
 
     JoystickManager* _joystickManager = nullptr;
     JoystickSettings _joystickSettings;
+    ForceFeedback* _forceFeedback = nullptr;
 
     AxisFunctionMap_t _axisFunctionToJoystickAxisMap;  ///< Map from AxisFunction_t to axis index, kJoystickAxisNotAssigned if not assigned
     static constexpr const int kJoystickAxisNotAssigned = -1;
@@ -764,4 +775,5 @@ private:
     static constexpr const char* _buttonActionLandingGearRetract = QT_TR_NOOP("Landing gear retract");
     static constexpr const char* _buttonActionMotorInterlockEnable = QT_TR_NOOP("Motor Interlock enable");
     static constexpr const char* _buttonActionMotorInterlockDisable = QT_TR_NOOP("Motor Interlock disable");
+    static constexpr const char* _buttonActionToggleForceFeedback = QT_TR_NOOP("Toggle Force Feedback");
 };

@@ -7,6 +7,8 @@
 #include <QtTest/QTest>
 
 #include "Fact.h"
+#include "FakeForceOutput.h"
+#include "ForceFeedback.h"
 #include "Joystick.h"
 #include "JoystickManager.h"
 #include "JoystickManagerSettings.h"
@@ -25,6 +27,7 @@ constexpr int kButtonsTab = 0;
 constexpr int kAxesTab = 1;
 constexpr int kMixingTab = 2;
 constexpr int kSettingsTab = 3;
+constexpr int kForceFeedbackTab = 4;
 
 const QString kFlickable = QStringLiteral("setupPage_flickable");
 
@@ -313,9 +316,11 @@ void JoystickSetupUITest::_pageFitsWindow()
 {
     runWithMockLink([] { return MockLink::startPX4MockLink(); },
                     [&](QPointer<MockLink> /*mockLink*/, Vehicle* /*vehicle*/) {
-                        if (!_openJoystickPage(kButtonsTab)) {
+                        Joystick* const joystick = _openJoystickPage(kButtonsTab);
+                        if (!joystick) {
                             return;
                         }
+                        joystick->forceFeedback()->setOutput(std::make_unique<FakeForceOutput>(std::make_shared<FakeForceOutput::Wheel>()));
                         _window->resize(1280, 800);
                         QTRY_COMPARE_WITH_TIMEOUT(_rootItem->width(), 1280., TestTimeout::shortMs());
 
@@ -324,12 +329,54 @@ void JoystickSetupUITest::_pageFitsWindow()
                         QQuickItem* const tabs = findVisibleItem(_rootItem, QStringLiteral("joystickSetup_tabs"));
                         QVERIFY(tabs);
                         // The first tab is visited again because a wide tab must not leave the page wide
-                        for (const int tabIndex : {kButtonsTab, kAxesTab, kMixingTab, kSettingsTab, kButtonsTab}) {
+                        for (const int tabIndex : {kButtonsTab, kAxesTab, kMixingTab, kSettingsTab, kForceFeedbackTab, kButtonsTab}) {
                             tabs->setProperty("currentIndex", tabIndex);
+                            QCOMPARE(tabs->property("currentIndex").toInt(), tabIndex);
                             QVERIFY(QQuickTest::qWaitForPolish(_window));
                             const qreal contentWidth = flickable->property("contentWidth").toReal();
                             QVERIFY2(contentWidth <= flickable->width() + 1,
                                      qPrintable(QStringLiteral("Tab %1: content width %2 exceeds page width %3").arg(tabIndex).arg(contentWidth).arg(flickable->width())));
                         }
+                    });
+}
+
+void JoystickSetupUITest::_setUpForceFeedback()
+{
+    runWithMockLink([] { return MockLink::startPX4MockLink(); },
+                    [&](QPointer<MockLink> /*mockLink*/, Vehicle* /*vehicle*/) {
+                        Joystick* const joystick = _openJoystickPage(kSettingsTab);
+                        if (!joystick) {
+                            return;
+                        }
+                        JoystickSettings* const settings = joystick->settings();
+                        settings->forceFeedbackEnabled()->setRawValue(false);
+                        settings->forceFeedbackDirection()->setRawValue(0);
+
+                        // Only wheels with force feedback have the tab
+                        QQuickItem* const tabs = findVisibleItem(_rootItem, QStringLiteral("joystickSetup_tabs"));
+                        QVERIFY(tabs);
+                        tabs->setProperty("currentIndex", kForceFeedbackTab);
+                        const QString detect = QStringLiteral("joystickForceFeedback_detect");
+                        QVERIFY(!findVisibleItem(_rootItem, detect, 0));
+                        const auto wheel = std::make_shared<FakeForceOutput::Wheel>();
+                        wheel->travelPerForce = -0.05F;
+                        joystick->forceFeedback()->setOutput(std::make_unique<FakeForceOutput>(wheel));
+                        tabs->setProperty("currentIndex", kForceFeedbackTab);
+                        QVERIFY(findVisibleItem(_rootItem, detect));
+
+                        // It cannot be turned on before the direction is known
+                        QQuickItem* const enable = findVisibleItem(_rootItem, QStringLiteral("joystickForceFeedback_enable"));
+                        QVERIFY(enable);
+                        QVERIFY(!enable->isEnabled());
+                        QVERIFY(_click(detect));
+                        QTRY_COMPARE_WITH_TIMEOUT(settings->forceFeedbackDirection()->rawValue().toInt(), -1, TestTimeout::mediumMs());
+                        QTRY_VERIFY(enable->isEnabled());
+                        QVERIFY(_click(QStringLiteral("joystickForceFeedback_enable")));
+                        QTRY_VERIFY(settings->forceFeedbackEnabled()->rawValue().toBool());
+
+                        QVERIFY(_click(QStringLiteral("joystickForceFeedback_preview")));
+                        QTRY_VERIFY(joystick->forceFeedback()->previewing());
+                        QVERIFY(_click(QStringLiteral("joystickForceFeedback_preview")));
+                        QTRY_VERIFY(!joystick->forceFeedback()->previewing());
                     });
 }
