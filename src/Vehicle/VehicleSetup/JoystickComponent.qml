@@ -196,6 +196,16 @@ SetupPage {
                                     joystick: _activeJoystick
                                 }
                             }
+
+                            QGCGroupBoxTab {
+                                title: qsTr("Force Feedback")
+                                tabVisible: _activeJoystick.forceFeedback.available || _activeJoystick.forceFeedback.errorText !== ""
+
+                                JoystickComponentForceFeedback {
+                                    Layout.fillWidth: true
+                                    joystick: _activeJoystick
+                                }
+                            }
                         }
                     }
 

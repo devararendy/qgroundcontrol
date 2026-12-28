@@ -164,6 +164,7 @@ private:
     static GamepadButtonLayout _readButtonLayout(SDL_Gamepad* gamepad);
     static QString _gamepadButtonLabel(int type, int button);
 
+    std::unique_ptr<ForceOutput> _openForceOutput() final;
     [[nodiscard]] bool _open() final;
     void _close() final;
     bool _update() final;

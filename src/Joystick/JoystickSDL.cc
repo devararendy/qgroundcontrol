@@ -9,6 +9,7 @@
 #include <QtCore/QSettings>
 #include <QtCore/QThread>
 
+#include "ForceOutput.h"
 #include "JoystickManager.h"
 #include "JoystickSettings.h"
 #include "QGCLoggingCategory.h"
@@ -462,6 +463,11 @@ QMap<QString, Joystick*> JoystickSDL::discover()
 //-----------------------------------------------------------------------------
 // Joystick Interface Overrides
 //-----------------------------------------------------------------------------
+
+std::unique_ptr<ForceOutput> JoystickSDL::_openForceOutput()
+{
+    return isGamepad() ? nullptr : ForceOutput::open(_instanceId);
+}
 
 bool JoystickSDL::_open()
 {

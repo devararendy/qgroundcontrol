@@ -24,6 +24,7 @@ private slots:
     void _mixPedalsIntoThrottle();
     void _editCommands();
     void _pageFitsWindow();
+    void _setUpForceFeedback();
 
 private:
     /// Connects the wheel as the active joystick and opens its setup page on the tab at @a tabIndex.
