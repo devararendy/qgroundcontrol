@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QtCore/QDeadlineTimer>
+#include <QtCore/QHash>
 #include <QtCore/QObject>
 #include <QtCore/QTimer>
 #include <QtCore/QVariantList>
@@ -119,11 +121,13 @@ private:
     static QVariantMap _commandActionToMap(const CommandAction_t& commandAction);
     void _runShellCommand(const CommandAction_t& commandAction);
     void _runRestCommand(const CommandAction_t& commandAction);
+    void _showCommandError(const QString& message);
     void _loadCommandActions();
     void _saveCommandActions();
 
     QList<CommandAction_t> _commandActions;
     QNetworkAccessManager* _networkAccessManager = nullptr;
+    QHash<QString, QDeadlineTimer> _commandErrorRepeat;
 
     JoystickManagerSettings* _joystickManagerSettings = nullptr;
     Joystick* _activeJoystick = nullptr;

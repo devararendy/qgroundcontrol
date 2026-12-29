@@ -47,6 +47,7 @@ constexpr const char* kCommandActionInsecureKey = "insecure";
 constexpr const char* kCommandTypeShell = "shell";
 constexpr const char* kCommandTypeRest = "rest";
 constexpr int kRestCommandTimeoutMs = 10000;
+constexpr int kCommandErrorRepeatMs = 10000;  // as long as the alert stays on screen
 
 }  // namespace
 
@@ -533,6 +534,19 @@ void JoystickManager::runCommandAction(const QString& name)
     }
 }
 
+void JoystickManager::_showCommandError(const QString& message)
+{
+    // A held or repeatedly pressed button would otherwise fill the alert with the same line
+    QDeadlineTimer& repeat = _commandErrorRepeat[message];
+    if (!repeat.hasExpired()) {
+        return;
+    }
+    repeat.setRemainingTime(kCommandErrorRepeatMs);
+
+    // Not a dialog, which would cover the video while driving or flying. The alert renders rich text.
+    QGC::showCriticalVehicleMessage(message.toHtmlEscaped());
+}
+
 void JoystickManager::_runShellCommand(const CommandAction_t& commandAction)
 {
     if (commandAction.command.isEmpty()) {
@@ -545,17 +559,17 @@ void JoystickManager::_runShellCommand(const CommandAction_t& commandAction)
 
     QProcess* const process = new QProcess(this);
     process->setProcessChannelMode(QProcess::MergedChannels);
-    (void) connect(process, &QProcess::finished, this, [process, name](int exitCode, QProcess::ExitStatus exitStatus) {
+    (void) connect(process, &QProcess::finished, this, [this, process, name](int exitCode, QProcess::ExitStatus exitStatus) {
         if ((exitStatus != QProcess::NormalExit) || (exitCode != 0)) {
             qCWarning(JoystickManagerLog) << "Command action" << name << "failed, exit code:" << exitCode << "output:" << process->readAll();
-            QGC::showAppMessage(tr("Joystick command \"%1\" failed (exit code %2).").arg(name).arg(exitCode));
+            _showCommandError(tr("Joystick command \"%1\" failed (exit code %2).").arg(name).arg(exitCode));
         }
         process->deleteLater();
     });
-    (void) connect(process, &QProcess::errorOccurred, this, [process, name](QProcess::ProcessError error) {
+    (void) connect(process, &QProcess::errorOccurred, this, [this, process, name](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) {
             qCWarning(JoystickManagerLog) << "Command action" << name << "failed to start:" << process->errorString();
-            QGC::showAppMessage(tr("Joystick command \"%1\" could not be started.").arg(name));
+            _showCommandError(tr("Joystick command \"%1\" could not be started.").arg(name));
             process->deleteLater();
         }
     });
@@ -578,7 +592,7 @@ void JoystickManager::_runRestCommand(const CommandAction_t& commandAction)
     const QUrl url(commandAction.url, QUrl::StrictMode);
     if (!url.isValid() || ((url.scheme() != QLatin1String("http")) && (url.scheme() != QLatin1String("https")))) {
         qCWarning(JoystickManagerLog) << "Command action" << name << "has an invalid URL:" << commandAction.url;
-        QGC::showAppMessage(tr("Joystick command \"%1\" has an invalid http or https URL.").arg(name));
+        _showCommandError(tr("Joystick command \"%1\" has an invalid http or https URL.").arg(name));
         return;
     }
 
@@ -605,11 +619,11 @@ void JoystickManager::_runRestCommand(const CommandAction_t& commandAction)
         (void) connect(reply, &QNetworkReply::sslErrors, reply, [reply](const QList<QSslError>&) { reply->ignoreSslErrors(); });
     }
 #endif
-    (void) connect(reply, &QNetworkReply::finished, this, [reply, name]() {
+    (void) connect(reply, &QNetworkReply::finished, this, [this, reply, name]() {
         const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (reply->error() != QNetworkReply::NoError) {
             qCWarning(JoystickManagerLog) << "Command action" << name << "failed, HTTP status:" << statusCode << "error:" << reply->errorString();
-            QGC::showAppMessage(tr("Joystick command \"%1\" failed: %2").arg(name, reply->errorString()));
+            _showCommandError(tr("Joystick command \"%1\" failed: %2").arg(name, reply->errorString()));
         } else {
             qCDebug(JoystickManagerLog) << "Command action" << name << "HTTP status:" << statusCode;
         }

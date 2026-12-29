@@ -1,5 +1,7 @@
 #include "JoystickManagerTest.h"
 
+#include <algorithm>
+
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QEventLoop>
@@ -22,9 +24,12 @@
 #include "LocalHttpTestServer.h"
 #include "MockJoystick.h"
 #include "NTRIP/Support/NTRIPTlsTestFixtures.h"
+#include "RAIIFixtures.h"
 #include "SDLJoystick.h"
 
 namespace {
+
+constexpr const char* kAlertLog = "API.QGCApplication";
 
 /// HTTPS server with the self-signed loopback test certificate. It answers each request with 200 OK once the
 /// request, body included, has arrived, and keeps the last request.
@@ -503,12 +508,13 @@ void JoystickManagerTest::_runCommandActionTest()
     }
 
     JoystickManager* manager = JoystickManager::instance();
+    const TestFixtures::LoggingCategoryFixture alertLogging(QString::fromLatin1(kAlertLog));
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
     const QString outputPath = tempDir.filePath(QStringLiteral("command-ran"));
     manager->setCommandActions({
         QVariantMap{{"name", "Write"}, {"command", QStringLiteral("echo ran > \"%1\"").arg(QDir::toNativeSeparators(outputPath))}},
-        QVariantMap{{"name", "Fail"}, {"command", "exit 3"}},
+        QVariantMap{{"name", "Fail <b>"}, {"command", "exit 3"}},
     });
 
     manager->runCommandAction(QStringLiteral("Write"));
@@ -516,11 +522,23 @@ void JoystickManagerTest::_runCommandActionTest()
 
     // A failing command is logged and reported to the user
     expectLogMessage("Joystick.JoystickManager", QtWarningMsg, QRegularExpression(QStringLiteral("exit code: 3")));
-    expectAppMessage(QRegularExpression(QStringLiteral("Fail.{0,2} failed \\(exit code 3\\)")));
-    manager->runCommandAction(QStringLiteral("Fail"));
+    expectLogMessage(kAlertLog, QtDebugMsg, QRegularExpression(QStringLiteral("Fail &lt;b&gt;&quot; failed \\(exit code 3\\)")));
+    manager->runCommandAction(QStringLiteral("Fail <b>"));
     QTRY_VERIFY_WITH_TIMEOUT(manager->findChildren<QProcess*>().isEmpty(), TestTimeout::mediumMs());
     verifyExpectedLogMessage();
     verifyExpectedLogMessage();
+
+    // Pressing the button again is logged but does not repeat the alert
+    const auto alertCount = [this]() {
+        const QList<TestLogMessage> messages = capturedLogMessages();
+        return std::ranges::count_if(messages, [](const TestLogMessage& message) { return message.message.contains(QStringLiteral("showCriticalVehicleMessage")); });
+    };
+    const auto alertsBefore = alertCount();
+    expectLogMessage("Joystick.JoystickManager", QtWarningMsg, QRegularExpression(QStringLiteral("exit code: 3")));
+    manager->runCommandAction(QStringLiteral("Fail <b>"));
+    QTRY_VERIFY_WITH_TIMEOUT(manager->findChildren<QProcess*>().isEmpty(), TestTimeout::mediumMs());
+    verifyExpectedLogMessage();
+    QCOMPARE(alertCount(), alertsBefore);
 
     manager->setCommandActions({});
 }
@@ -528,6 +546,7 @@ void JoystickManagerTest::_runCommandActionTest()
 void JoystickManagerTest::_runRestCommandActionTest()
 {
     JoystickManager* manager = JoystickManager::instance();
+    const TestFixtures::LoggingCategoryFixture alertLogging(QString::fromLatin1(kAlertLog));
     TestFixtures::LocalHttpTestServer server;
     QVERIFY(server.listen());
     server.installHttpResponder(QByteArray(), 200, "text/plain");
@@ -550,7 +569,7 @@ void JoystickManagerTest::_runRestCommandActionTest()
     server.installHttpResponder(QByteArray(), 404, "text/plain");
     expectLogMessage("Joystick.JoystickManager", QtWarningMsg, QRegularExpression(QStringLiteral("invalid header")));
     expectLogMessage("Joystick.JoystickManager", QtWarningMsg, QRegularExpression(QStringLiteral("HTTP status: 404")));
-    expectAppMessage(QRegularExpression(QStringLiteral("Flash.{0,2} failed")));
+    expectLogMessage(kAlertLog, QtDebugMsg, QRegularExpression(QStringLiteral("Flash&quot; failed")));
     manager->runCommandAction(QStringLiteral("Flash"));
     QVERIFY(waitForReplies());
     verifyExpectedLogMessage();
@@ -559,7 +578,7 @@ void JoystickManagerTest::_runRestCommandActionTest()
 
     // Only http and https URLs are requested
     expectLogMessage("Joystick.JoystickManager", QtWarningMsg, QRegularExpression(QStringLiteral("invalid URL")));
-    expectAppMessage(QRegularExpression(QStringLiteral("invalid http or https URL")));
+    expectLogMessage(kAlertLog, QtDebugMsg, QRegularExpression(QStringLiteral("invalid http or https URL")));
     manager->runCommandAction(QStringLiteral("Bad URL"));
     verifyExpectedLogMessage();
     verifyExpectedLogMessage();
@@ -570,6 +589,7 @@ void JoystickManagerTest::_runRestCommandActionTest()
 void JoystickManagerTest::_runCommandActionErrorsTest()
 {
     JoystickManager* manager = JoystickManager::instance();
+    const TestFixtures::LoggingCategoryFixture alertLogging(QString::fromLatin1(kAlertLog));
     manager->setCommandActions({
         QVariantMap{{"name", "Not set up"}, {"type", "shell"}, {"command", ""}},
         QVariantMap{{"name", "Killed"}, {"type", "shell"}, {"command", "kill -KILL $$"}},
@@ -593,7 +613,7 @@ void JoystickManagerTest::_runCommandActionErrorsTest()
 
     // A command that is killed is reported like one that fails
     expectLogMessage("Joystick.JoystickManager", QtWarningMsg, QRegularExpression(QStringLiteral("Command action \"Killed\" failed, exit code")));
-    expectAppMessage(QRegularExpression(QStringLiteral("Killed.{0,2} failed \\(exit code")));
+    expectLogMessage(kAlertLog, QtDebugMsg, QRegularExpression(QStringLiteral("Killed&quot; failed \\(exit code")));
     manager->runCommandAction(QStringLiteral("Killed"));
     QTRY_VERIFY_WITH_TIMEOUT(manager->findChildren<QProcess*>().isEmpty(), TestTimeout::mediumMs());
     verifyExpectedLogMessage();
@@ -609,6 +629,7 @@ void JoystickManagerTest::_runRestCommandActionTlsTest()
     }
 
     JoystickManager* manager = JoystickManager::instance();
+    const TestFixtures::LoggingCategoryFixture alertLogging(QString::fromLatin1(kAlertLog));
     LocalHttpsTestServer server;
     QVERIFY(server.listen());
 
@@ -628,7 +649,7 @@ void JoystickManagerTest::_runRestCommandActionTlsTest()
 
     // Without Insecure the self-signed certificate is rejected and reported
     expectLogMessage("Joystick.JoystickManager", QtWarningMsg, QRegularExpression(QStringLiteral("Command action \"Lights checked\" failed")));
-    expectAppMessage(QRegularExpression(QStringLiteral("Lights checked.{0,2} failed")));
+    expectLogMessage(kAlertLog, QtDebugMsg, QRegularExpression(QStringLiteral("Lights checked&quot; failed")));
     manager->runCommandAction(QStringLiteral("Lights checked"));
     QVERIFY(waitForReplies());
     verifyExpectedLogMessage();
