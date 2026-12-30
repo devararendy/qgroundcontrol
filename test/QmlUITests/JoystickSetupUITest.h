@@ -7,7 +7,7 @@
 class Joystick;
 class WheelJoystick;
 
-/// UI tests for the Axes and Mixing parts of the Joystick setup page, with a racing wheel and pedals
+/// UI tests for the Axes, Mixing and command parts of the Joystick setup page, with a racing wheel and pedals
 /// as the active joystick and a PX4 MockLink vehicle connected
 class JoystickSetupUITest : public VehicleConfigUITestBase
 {
@@ -22,6 +22,7 @@ private slots:
 
     void _calibrateReverseAndTrimAxes();
     void _mixPedalsIntoThrottle();
+    void _editCommands();
     void _pageFitsWindow();
 
 private:
@@ -39,6 +40,9 @@ private:
     /// Picks the entry at @a index in the combo box with @a objectName
     bool _activate(const QString& objectName, int index);
     bool _click(const QString& objectName);
+    /// Emits clicked on the control with @a objectName, toggling it first when it is checkable. For controls at the
+    /// end of the commands rows, which the setup page cannot scroll into view.
+    bool _trigger(const QString& objectName);
 
     std::unique_ptr<WheelJoystick> _wheel;
 };

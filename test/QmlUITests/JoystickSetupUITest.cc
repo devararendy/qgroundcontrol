@@ -44,6 +44,7 @@ void JoystickSetupUITest::cleanup()
     stopUI();
 
     JoystickManager* const manager = JoystickManager::instance();
+    manager->setCommandActions({});
     if (_wheel) {
         activeJoystickName()->setRawValue(QString());
         (void) manager->_name2JoystickMap.remove(kWheelName);
@@ -125,6 +126,18 @@ bool JoystickSetupUITest::_activate(const QString& objectName, int index)
 bool JoystickSetupUITest::_click(const QString& objectName)
 {
     return clickButtonScrolled(objectName, kFlickable);
+}
+
+bool JoystickSetupUITest::_trigger(const QString& objectName)
+{
+    QQuickItem* const control = findVisibleItem(_rootItem, objectName);
+    if (!control) {
+        return false;
+    }
+    if (control->property("checkable").toBool()) {
+        control->setProperty("checked", !control->property("checked").toBool());
+    }
+    return QMetaObject::invokeMethod(control, "clicked");
 }
 
 void JoystickSetupUITest::_calibrateReverseAndTrimAxes()
@@ -229,6 +242,70 @@ void JoystickSetupUITest::_mixPedalsIntoThrottle()
                         QVERIFY(_click(QStringLiteral("joystickMixing_remove_1")));
                         QTRY_COMPARE(inputs().count(), 1);
                         QCOMPARE(inputs().at(0).toMap().value("axis").toInt(), WheelJoystick::kGasAxis);
+                    });
+}
+
+void JoystickSetupUITest::_editCommands()
+{
+    runWithMockLink([] { return MockLink::startPX4MockLink(); },
+                    [&](QPointer<MockLink> /*mockLink*/, Vehicle* /*vehicle*/) {
+                        Joystick* const joystick = _openJoystickPage(kButtonsTab);
+                        if (!joystick) {
+                            return;
+                        }
+                        JoystickManager* const manager = JoystickManager::instance();
+                        manager->setCommandActions({});
+                        const auto command = [manager]() { return manager->commandActions().value(0).toMap(); };
+
+                        // A new command is a GET request
+                        QVERIFY(_click(QStringLiteral("joystickCommands_add")));
+                        QTRY_COMPARE(manager->commandActions().count(), 1);
+                        QCOMPARE(command().value("name").toString(), QStringLiteral("Command 1"));
+                        QCOMPARE(command().value("type").toString(), QStringLiteral("rest"));
+                        QCOMPARE(command().value("method").toString(), QStringLiteral("GET"));
+
+                        // Switching the car's lights on through the device's REST API
+                        QVERIFY(_enterText(QStringLiteral("joystickCommands_name_0"), QStringLiteral("Lights")));
+                        QTRY_COMPARE(command().value("name").toString(), QStringLiteral("Lights"));
+                        QVERIFY(_activate(QStringLiteral("joystickCommands_method_0"), 2));
+                        QTRY_COMPARE(command().value("method").toString(), QStringLiteral("PUT"));
+                        QVERIFY(_enterText(QStringLiteral("joystickCommands_url_0"), QStringLiteral("https://192.168.4.1:8443/flash?state=on")));
+                        QTRY_COMPARE(command().value("url").toString(), QStringLiteral("https://192.168.4.1:8443/flash?state=on"));
+                        QVERIFY(_enterText(QStringLiteral("joystickCommands_headers_0"), QStringLiteral("Authorization: Bearer 3f9c2a7e\nX-Source: QGroundControl")));
+                        QTRY_COMPARE(command().value("headers").toString(), QStringLiteral("Authorization: Bearer 3f9c2a7e\nX-Source: QGroundControl"));
+                        QVERIFY(_enterText(QStringLiteral("joystickCommands_body_0"), QStringLiteral("{\"brightness\":80}")));
+                        QTRY_COMPARE(command().value("body").toString(), QStringLiteral("{\"brightness\":80}"));
+                        QVERIFY(_trigger(QStringLiteral("joystickCommands_insecure_0")));
+                        QTRY_VERIFY(command().value("insecure").toBool());
+                        QVERIFY(joystick->assignableActionTitles().contains(QStringLiteral("Command: Lights")));
+
+                        // The same switch as a shell command line
+                        QVERIFY(_activate(QStringLiteral("joystickCommands_type_0"), 1));
+                        QTRY_COMPARE(command().value("type").toString(), QStringLiteral("shell"));
+                        QVERIFY(findVisibleItem(_rootItem, QStringLiteral("joystickCommands_command_0")));
+                        QVERIFY(!findVisibleItem(_rootItem, QStringLiteral("joystickCommands_url_0"), 0));
+                        QCOMPARE(findVisibleItem(_rootItem, QStringLiteral("joystickCommands_shellUnsupported_0"), 0) != nullptr, !JoystickManager::shellCommandsSupported());
+                        const QString commandLine = QStringLiteral("curl -k -X PUT \"https://192.168.4.1:8443/flash?state=on\"");
+                        QVERIFY(_enterText(QStringLiteral("joystickCommands_command_0"), commandLine));
+                        QTRY_COMPARE(command().value("command").toString(), commandLine);
+
+                        // Clearing a name or giving it another command's name keeps the command as it was
+                        QVERIFY(_click(QStringLiteral("joystickCommands_add")));
+                        QTRY_COMPARE(manager->commandActions().count(), 2);
+                        const auto secondName = [manager]() { return manager->commandActions().value(1).toMap().value("name").toString(); };
+                        QCOMPARE(secondName(), QStringLiteral("Command 1"));
+                        for (const QString& rejectedName : {QStringLiteral("Lights"), QStringLiteral("  ")}) {
+                            QVERIFY(_enterText(QStringLiteral("joystickCommands_name_1"), rejectedName));
+                            QCOMPARE(manager->commandActions().count(), 2);
+                            QCOMPARE(secondName(), QStringLiteral("Command 1"));
+                            QCOMPARE(findVisibleItem(_rootItem, QStringLiteral("joystickCommands_name_1"))->property("text").toString(), QStringLiteral("Command 1"));
+                        }
+                        QVERIFY(_trigger(QStringLiteral("joystickCommands_remove_1")));
+                        QTRY_COMPARE(manager->commandActions().count(), 1);
+
+                        QVERIFY(_trigger(QStringLiteral("joystickCommands_remove_0")));
+                        QTRY_VERIFY(manager->commandActions().isEmpty());
+                        QVERIFY(!joystick->assignableActionTitles().contains(QStringLiteral("Command: Lights")));
                     });
 }
 

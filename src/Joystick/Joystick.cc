@@ -154,6 +154,9 @@ Joystick::Joystick(const QString& name, int axisCount, int buttonCount, int hatC
     _resetButtonEventStates();
 
     _buildAvailableButtonsActionList(MultiVehicleManager::instance()->activeVehicle());
+    if (_joystickManager) {
+        (void) connect(_joystickManager, &JoystickManager::commandActionsChanged, this, [this]() { _buildAvailableButtonsActionList(_pollingVehicle); });
+    }
 
     _loadFromSettingsIntoCalibrationData();
     _loadAxisMixSettings();
@@ -2015,6 +2018,17 @@ void Joystick::_buildAvailableButtonsActionList(Vehicle* vehicle)
     for (int i = 0; i < _mavlinkActionManager->actions()->count(); i++) {
         const MavlinkAction* const mavlinkAction = _mavlinkActionManager->actions()->value<const MavlinkAction*>(i);
         _availableButtonActions->append(new AvailableButtonAction(mavlinkAction->label(), tr("MAVLink Actions"), nullptr));
+    }
+
+    if (_joystickManager) {
+        const QVariantList commandActions = _joystickManager->commandActions();
+        for (const QVariant& commandAction : commandActions) {
+            const QString name = commandAction.toMap().value(QStringLiteral("name")).toString();
+            // Buttons are handled on the polling thread, the command runs on the manager's thread
+            _availableButtonActions->append(new AvailableButtonAction(JoystickManager::commandActionTitle(name), tr("Commands"), [manager = _joystickManager, name]() {
+                QMetaObject::invokeMethod(manager, [manager, name]() { manager->runCommandAction(name); }, Qt::QueuedConnection);
+            }));
+        }
     }
 
     // Always include actions currently assigned to buttons even if they are not otherwise

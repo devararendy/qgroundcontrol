@@ -6,13 +6,16 @@
 #include <QtCore/QPointer>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QSettings>
+#include <QtNetwork/QNetworkReply>
 #include <QtQml/QQmlComponent>
 #include <QtQuick/QQuickItem>
 #include <QtTest/QSignalSpy>
 
 #include "Joystick.h"
+#include "JoystickManager.h"
 #include "JoystickSDL.h"
 #include "JoystickSettings.h"
+#include "LocalHttpTestServer.h"
 #include "MockJoystick.h"
 #include "QmlObjectListModel.h"
 #include "SDLJoystick.h"
@@ -1428,6 +1431,34 @@ void JoystickTest::_axisCalibrationFromPollingTest()
     js->_pollingFlags = Joystick::PollingNone;
     js->_close();
     js->settings()->calibrated()->setRawValue(false);
+}
+
+void JoystickTest::_commandButtonActionTest()
+{
+    JoystickManager* manager = JoystickManager::instance();
+    TestFixtures::LocalHttpTestServer server;
+    QVERIFY(server.listen());
+    server.installHttpResponder(QByteArray(), 200, "text/plain");
+    manager->setCommandActions({QVariantMap{{"name", "Lights"}, {"type", "rest"}, {"method", "PUT"}, {"url", server.url("/flash?state=on")}}});
+
+    JoystickSDL* js = _createDiscovered(QStringLiteral("Wheel Command Button Test"), WheelJoystick::kAxisCount);
+    QVERIFY(js != nullptr);
+
+    AvailableButtonAction* lights = nullptr;
+    for (int i = 0; i < js->_availableButtonActions->count(); i++) {
+        auto* const action = qobject_cast<AvailableButtonAction*>(js->_availableButtonActions->get(i));
+        if (action && (action->action() == JoystickManager::commandActionTitle(QStringLiteral("Lights")))) {
+            lights = action;
+        }
+    }
+    QVERIFY(lights != nullptr);
+
+    // Pressing the button runs the command on the manager's thread
+    lights->onDown()();
+    QTRY_VERIFY_WITH_TIMEOUT(server.lastRequest().startsWith("PUT /flash?state=on HTTP/1.1"), TestTimeout::mediumMs());
+    QTRY_VERIFY_WITH_TIMEOUT(manager->findChildren<QNetworkReply*>().isEmpty(), TestTimeout::mediumMs());
+
+    manager->setCommandActions({});
 }
 
 UT_REGISTER_TEST(JoystickTest)
